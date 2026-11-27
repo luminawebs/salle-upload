@@ -5,9 +5,11 @@ This document outlines the exact environment, reverse-proxy mappings, hardware c
 ---
 
 ## 1. Hardware Constraints & Emergency Virtual Memory
-* **CPU/RAM:** 1 vCPU / 512 MB RAM (DigitalOcean Micro Instance).
-* **Critical Operational Guardrail:** Due to the extremely tight 512MB memory space, an emergency **2GB Swap File** has been configured and mounted permanently at `/swapfile`.
-* **Constraint:** Any high-memory operations (such as running multi-threaded browser automation, heavy npm builds, or unpacking massive packages) must rely on this swap buffer. Avoid spiking parallel processes.
+* **CPU/RAM:** 2 vCPU / 2 GB RAM / 25 GB SSD (DigitalOcean Basic, Regular, $18/mo). Resized on 2026-11-26 from 1 vCPU / 1 GB (originally 512 MB): a course run took 79 min, mostly the single CPU rendering Moodle pages. The hostname still says `512mb`.
+* **Downscale possible:** The resize was "CPU and RAM only" (disk kept at 25 GB), so the Droplet can be scaled back down to a smaller plan.
+* **Swap:** A **2GB Swap File** is mounted permanently at `/swapfile`. Since the resize it sits unused (0 MB) in normal operation; heavy swap use during a run means RAM is short again.
+* **Constraint:** Avoid spiking parallel processes (multi-threaded browser automation, heavy npm builds) while a course run is active.
+* **Browser:** Chrome refuses 3D model files (`*.glb`, `*.gltf`, e.g. the theme's `personaje.glb`) via `core/driver_setup.py`; the automation never needs them.
 
 ---
 
@@ -15,7 +17,7 @@ This document outlines the exact environment, reverse-proxy mappings, hardware c
 The original split architecture has been consolidated. The `salle-upload` project now serves as an all-in-one unified production platform handling both the documentation analysis and Moodle background automation workflows simultaneously.
 
 * **Repository Active Root:** `/var/www/salle_automate`
-* **Active Git Branch:** `salle`
+* **Active Git Branch:** `salleAI-ui-consolidation` (deploy: `git pull && systemctl restart salle-automate`)
 * **Isolated Runtime:** Virtual environment initialized at `/var/www/salle_automate/venv` (Python 3.12).
 
 ---
@@ -48,9 +50,9 @@ sudo apt-get install -y chromium-browser chromium-chromedriver
 
 Why it is strictly forbidden (Systemic Reasons):
 
-    Severe Storage Exhaustion & Terminal Locks (No space left on device): The Droplet operates on a highly constrained 10 GB total hard drive (/dev/vda1). When running standard Ubuntu package managers (apt), installing chromium-browser triggers the downloading and structural deployment of the Snapd core ecosystem. This process completely consumes all remaining available disk blocks, throwing a fatal No space left on device exception. This explicitly breaks the low-level dpkg state machine file handles (/var/cache/debconf/templates.dat-new), locks the frontend installer, and freezes terminal input entirely.
+    Severe Storage Exhaustion & Terminal Locks (No space left on device): The Droplet operates on a constrained hard drive (/dev/vda1; 10 GB originally, 25 GB now). When running standard Ubuntu package managers (apt), installing chromium-browser triggers the downloading and structural deployment of the Snapd core ecosystem. This process completely consumes all remaining available disk blocks, throwing a fatal No space left on device exception. This explicitly breaks the low-level dpkg state machine file handles (/var/cache/debconf/templates.dat-new), locks the frontend installer, and freezes terminal input entirely.
 
-    Snapd Daemon Memory Throttling: Ubuntu's Snap subsystem wraps target binaries in heavily containerized, isolated sandbox environments. On a rigid 1 vCPU / 512 MB RAM hardware configuration, running the snap background layers consumes massive amounts of RAM and forces an uncontrollable snapd restart loop. This creates extreme resource exhaustion, choking out the 2GB Swap space file and causing the kernel's Out-Of-Memory (OOM) killer to drop active production connections.
+    Snapd Daemon Memory Throttling: Ubuntu's Snap subsystem wraps target binaries in heavily containerized, isolated sandbox environments. On small hardware like this (originally 1 vCPU / 512 MB RAM), running the snap background layers consumes massive amounts of RAM and forces an uncontrollable snapd restart loop. This creates extreme resource exhaustion, choking out the 2GB Swap space file and causing the kernel's Out-Of-Memory (OOM) killer to drop active production connections.
 
     Redundant Engine Conflict: The Droplet already features a perfectly clean, native installation of Google Chrome Stable (google-chrome-stable) acting as the global system binary. Forcing a concurrent Chromium/Snap installation is completely redundant and causes binary mapping confusion inside the automation scripts.
 
