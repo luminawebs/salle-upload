@@ -97,9 +97,27 @@ def get_driver():
     # Allow up to 90s for heavy Moodle course pages to load
     # (the previous 30s was too short and caused "renderer timed out" errors)
     driver.set_page_load_timeout(90)
+    _block_unneeded_files(driver)
     _time_page_loads(driver)
 
     return driver
+
+
+# Files the automation never needs but the browser still downloads and
+# processes on Moodle pages. La Salle's theme loads a 3D character
+# (personaje.glb) on every page: the slowest file of a run (141 s in total
+# for course 71369, on the droplet's single CPU). Only 3D models: scripts,
+# styles, fonts and images can change what is on the page and stay allowed.
+_BLOCKED_URL_PATTERNS = ["*.glb", "*.gltf"]
+
+
+def _block_unneeded_files(driver) -> None:
+    """Chrome refuses _BLOCKED_URL_PATTERNS in this tab, for every later page. Never fails the run."""
+    try:
+        driver.execute_cdp_cmd("Network.enable", {})
+        driver.execute_cdp_cmd("Network.setBlockedURLs", {"urls": _BLOCKED_URL_PATTERNS})
+    except Exception as e:  # a remote driver has no CDP: load everything, as before
+        logger.debug(f"Could not block unneeded files ({e}); loading them.")
 
 
 # Where one page's load time goes, from the browser's own Navigation/Resource
